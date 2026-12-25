@@ -1,0 +1,70 @@
+diff --git a/buildMobileVLCKit.sh b/buildMobileVLCKit.sh
+index 3e274a0f..9976a005 100755
+--- a/buildMobileVLCKit.sh
++++ b/buildMobileVLCKit.sh
+@@ -128,6 +128,11 @@ do
+ done
+ shift $(($OPTIND - 1))
+ 
++# Utsushima: set DEVICE_ONLY=yes to skip the simulator slice.
++if [ "$DEVICE_ONLY" = "yes" ]; then
++    BUILD_SIMULATOR=no
++fi
++
+ out="/dev/null"
+ if [ "$VERBOSE" = "yes" ]; then
+    out="/dev/stdout"
+@@ -554,7 +559,7 @@ buildLibVLC() {
+         --disable-sdl \
+         --disable-SDL_image \
+         --disable-iconv \
+-        --enable-zvbi \
++        --disable-zvbi \
+         --disable-kate \
+         --disable-caca \
+         --disable-gettext \
+@@ -603,7 +608,10 @@ buildLibVLC() {
+     echo "EXTRA_CFLAGS += ${EXTRA_CFLAGS}" >> config.mak
+     echo "EXTRA_LDFLAGS += ${EXTRA_LDFLAGS}" >> config.mak
+     make fetch -j$MAKE_JOBS
+-    make -j$MAKE_JOBS > ${out}
++    # Utsushima: GNU make 3.81 and ninja must not share a jobserver pipe
++    # ("read jobs pipe: Resource temporarily unavailable"). Build the packages one
++    # by one and use parallel jobs only inside each package.
++    make MAKE="make -j$MAKE_JOBS" > ${out}
+ 
+     spopd # ${VLCROOT}/contrib
+ 
+@@ -713,6 +721,8 @@ buildLibVLC() {
+         --disable-mmx \
+         --disable-sparkle \
+         --disable-addonmanagermodules \
++        --disable-zvbi \
++        --enable-telx \
+         --disable-mad > ${out}
+     fi
+ 
+@@ -793,6 +803,13 @@ buildLibVLC() {
+     fingerprinter
+     output_udp
+     output_livehttp
++    libstream_out_rtp_plugin
++    libvod_rtsp_plugin
++    librotate_plugin
++    libmono_plugin
++    libdolby_surround_decoder_plugin
++    libdummy_plugin
++    libsyslog_plugin
+     "
+ 
+     if [ "$SCARY" = "no" ]; then
+@@ -1223,7 +1240,8 @@ if [ "$IOS" = "yes" ]; then
+             spopd
+         fi
+     fi
+-    if [ "$FARCH" = "all" ] || (is_simulator_arch $arch);then
++    # Utsushima: also build the simulator framework when only aarch64 is requested.
++    if [ "$FARCH" = "all" ] || (is_simulator_arch $arch) || [ "$FARCH" = "aarch64" -a "$BUILD_SIMULATOR" = "yes" ];then
+         platform="iphonesimulator"
+         buildxcodeproj MobileVLCKit "MobileVLCKit" ${platform}
+         dsymfolder=$PROJECT_DIR/build/MobileVLCKit-${platform}.xcarchive/dSYMs/MobileVLCKit.framework.dSYM
